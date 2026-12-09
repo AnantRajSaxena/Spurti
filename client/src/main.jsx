@@ -13,7 +13,8 @@ import {
 } from './progress.js';
 
 const APP_BASE = window.location.pathname.startsWith('/spurti') ? '/spurti' : '';
-const API = `${APP_BASE}/api`;
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
+const API = API_ORIGIN ? `${API_ORIGIN}/api` : `${APP_BASE}/api`;
 
 // "I'm here" ping. Every open tab sends one, so at cohort scale its cost is the
 // number of tabs times how often they fire. Every 25-35 s (the admin "Live now" list
