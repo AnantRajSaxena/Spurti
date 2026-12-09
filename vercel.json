@@ -1,0 +1,22 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "buildCommand": "npm run setup",
+  "outputDirectory": "client/dist",
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "client/dist/**,server/**"
+    }
+  },
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/spurti/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/spurti/verify/(.*)", "destination": "/api/index.js" },
+    { "source": "/verify/(.*)", "destination": "/api/index.js" },
+    { "source": "/spurti/cards/(.*)", "destination": "/api/index.js" },
+    { "source": "/cards/(.*)", "destination": "/api/index.js" },
+    { "source": "/spurti/assets/(.*)", "destination": "/assets/$1" },
+    { "source": "/spurti", "destination": "/index.html" },
+    { "source": "/spurti/(.*)", "destination": "/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}

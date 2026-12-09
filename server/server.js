@@ -1,11 +1,11 @@
 import express from 'express';
 import cors from 'cors';
-import mongoose from 'mongoose';
 import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 
-import { ALLOW_STUDENT_SEARCH, CONSENT, MONGO_URI, PORT, SAMAGAMA_AUTH_URL } from './config.js';
+import { ALLOW_STUDENT_SEARCH, CONSENT, PORT, SAMAGAMA_AUTH_URL } from './config.js';
+import { connectDb } from './db.js';
 import ResearchConsent from './models/ResearchConsent.js';
 import Student from './models/Student.js';
 import Session from './models/Session.js';
@@ -39,7 +39,7 @@ const rootDir = path.resolve(__dirname, '..');
 const clientDist = path.join(rootDir, 'client', 'dist');
 // Saved achievement cards live outside the repo tree's tracked files; they are
 // regenerable, so losing them only costs the next share's og:image.
-const CARD_DIR = process.env.CARD_DIR || path.join(rootDir, 'server', 'data', 'cards');
+const CARD_DIR = process.env.CARD_DIR || (process.env.VERCEL ? '/tmp/cards' : path.join(rootDir, 'server', 'data', 'cards'));
 
 // Absolute origin for og: tags. PUBLIC_BASE_URL wins; otherwise trust the proxy
 // headers nginx sets, since the app itself only ever sees http on a local port.
@@ -703,7 +703,7 @@ api.get('/admin/announcements', adminGuard, async (_req, res) => {
   const [list, activeStudents, ackCounts] = await Promise.all([
     Announcement.find({}).sort({ postedAt: -1 }).lean(),
     Student.countDocuments({ status: 'active' }),
-    AnnouncementAck.aggregate([{ $group: { _id: '$announcementId', reads: { $sum: 1 } } }])
+    AnnouncementAck.readCounts()
   ]);
   const readsBy = new Map(ackCounts.map(c => [String(c._id), c.reads]));
   res.json({
@@ -1441,7 +1441,7 @@ if (fs.existsSync(clientDist)) {
       res.sendFile(path.join(clientDist, 'index.html'));
     }
   });
-  app.get('/spurti/*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
+  app.get(['/spurti', '/spurti/*'], (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
   app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
 } else {
   app.get('*', (_req, res) => res.status(404).send('Build the client first with npm run build.'));
@@ -1449,11 +1449,21 @@ if (fs.existsSync(clientDist)) {
 
 app.use(errorHandler);
 
-mongoose.connect(MONGO_URI).then(() => {
-  app.listen(PORT, () => console.log(`Spurti app running at http://localhost:${PORT}/`));
-}).catch((error) => {
-  console.error(error);
-  process.exit(1);
-});
+let readyPromise = null;
+export function ensureReady() {
+  if (!readyPromise) readyPromise = connectDb();
+  return readyPromise;
+}
+
+export { app };
+
+if (!process.env.VERCEL) {
+  ensureReady().then(() => {
+    app.listen(PORT, () => console.log(`Spurti app running at http://localhost:${PORT}/`));
+  }).catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });
+}
 
 

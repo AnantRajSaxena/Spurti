@@ -1,6 +1,7 @@
 import 'dotenv/config';
 
 export const PORT = Number(process.env.PORT || 5290);
+export const DATABASE_URL = process.env.DATABASE_URL || '';
 export const MONGO_URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/analysis_summership';
 export const ALLOW_STUDENT_SEARCH = process.env.ALLOW_STUDENT_SEARCH !== 'false';
 // Research consent screen. Off unless CONSENT_ENABLED=1. Changing CONSENT_VERSION

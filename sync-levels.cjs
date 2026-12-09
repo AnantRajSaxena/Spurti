@@ -1,32 +1,20 @@
 /**
- * sync-levels.cjs — Spurti Levels & Trophy Leagues backfill + sync.
+ * sync-levels.cjs — Spurti Levels & Trophy Leagues backfill + sync (PostgreSQL / Supabase).
  *
- * IDEMPOTENT. First run = one-time migration. Every later run = a sync that
- * picks up whatever SP changed since. Never lowers highestSpEver. It only adds
- * the derived fields to the existing students collection — it does NOT touch SP
- * transactions, balances, or any scoring logic.
- *
- * Derived per spec (services/levels.js is the canonical source; mirrored here so
- * this can run standalone as plain CommonJS without the ESM server build):
- *   highestSpEver = max(stored highestSpEver, max ledger balanceAfter, totalSp)
- *   level         = floor(highestSpEver / 100)            (never decreases)
- *   trophyLeague  = band(currentSp)                        (current performance)
- *   legendBadge   = highestSpEver >= 1500                  (permanent once true)
- *   leaderboardGroup = biweekly window from internshipStartDate
+ * IDEMPOTENT. Never lowers highestSpEver. Updates only derived fields on students.
  *
  * USAGE
- *   node sync-levels.cjs                  # uses MONGO_URI from .env (production)
- *   MONGO_URI=mongodb://127.0.0.1:27017/analysis_summership_banded node sync-levels.cjs
- *   DEMO=1 ... node sync-levels.cjs       # also upsert a demo high-tier student (local only)
- *
- * PRODUCTION: run this once after `git pull` (migration), then add it as the LAST
- * step of the nightly SP pipeline/cron so derived fields stay fresh. No edits to
- * existing scoring scripts are needed.
+ *   node sync-levels.cjs
+ *   DEMO=1 node sync-levels.cjs
  */
 require('dotenv').config();
-const { MongoClient, ObjectId } = require('mongodb');
+const { Client } = require('pg');
 
-const URI = process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/analysis_summership';
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  console.error('DATABASE_URL is not set in .env');
+  process.exit(1);
+}
 const DEMO = process.env.DEMO === '1';
 
 const LEAGUE_BANDS = [
@@ -49,59 +37,48 @@ function leaderboardGroup(date) {
 }
 
 (async () => {
-  const c = new MongoClient(URI);
+  const ssl = (!/localhost|127\.0\.0\.1/.test(DATABASE_URL) || /sslmode=require/i.test(DATABASE_URL))
+    ? { rejectUnauthorized: false }
+    : false;
+  const c = new Client({ connectionString: DATABASE_URL, ssl });
   await c.connect();
-  const db = c.db();
-  console.log(`sync-levels -> ${db.databaseName}`);
-  const students = db.collection('students');
-  const tx = db.collection('sptransactions');
+  console.log('sync-levels -> Supabase Postgres');
 
-  // max historical running balance per student, in one pass
-  const maxByEmail = new Map();
-  for (const r of await tx.aggregate([{ $group: { _id: '$email', maxBal: { $max: '$balanceAfter' } } }]).toArray()) {
-    maxByEmail.set(r._id, Number(r.maxBal) || 0);
-  }
+  const maxRes = await c.query('SELECT email, MAX(balance_after) AS max_bal FROM sp_transactions GROUP BY email');
+  const maxByEmail = new Map(maxRes.rows.map((r) => [r.email, Number(r.max_bal) || 0]));
 
-  const all = await students.find({}).toArray();
-  const ops = [];
-  for (const s of all) {
-    const high = Math.max(Number(s.highestSpEver) || 0, maxByEmail.get(s.email) || 0, Number(s.totalSp) || 0);
-    ops.push({ updateOne: { filter: { _id: s._id }, update: { $set: {
-      highestSpEver: high,
-      level: levelFor(high),
-      trophyLeague: leagueBand(s.totalSp),
-      legendBadgeUnlocked: legendBadge(high),
-      leaderboardGroup: leaderboardGroup(s.internshipStartDate),
-    } } } });
+  const stuRes = await c.query('SELECT _id, email, total_sp, highest_sp_ever, internship_start_date FROM students');
+  let modified = 0;
+  for (const s of stuRes.rows) {
+    const high = Math.max(Number(s.highest_sp_ever) || 0, maxByEmail.get(s.email) || 0, Number(s.total_sp) || 0);
+    await c.query(
+      `UPDATE students SET highest_sp_ever = $1, level = $2, trophy_league = $3, legend_badge_unlocked = $4, leaderboard_group = $5, updated_at = NOW() WHERE _id = $6`,
+      [high, levelFor(high), leagueBand(s.total_sp), legendBadge(high), leaderboardGroup(s.internship_start_date), s._id]
+    );
+    modified++;
   }
-  const result = ops.length ? await students.bulkWrite(ops) : { modifiedCount: 0 };
-  console.log(`students processed: ${ops.length}, modified: ${result.modifiedCount}`);
+  console.log(`students processed: ${stuRes.rows.length}, updated: ${modified}`);
 
   if (DEMO) {
     const email = 'demo.legend@samagama.in';
-    const start = new Date('2026-06-04T03:30:00.000Z'); // -> group 2026-06-01_to_2026-06-15
+    const start = new Date('2026-06-04T03:30:00.000Z');
     const high = 1620;
-    await students.deleteOne({ email });
-    await tx.deleteMany({ email });
-    const sid = new ObjectId();
-    await students.insertOne({
-      _id: sid, name: 'Demo Legend (test)', email, alternateEmail: '',
-      internshipStartDate: start, internshipEndDate: null, status: 'active',
-      totalSp: high, highestSpEver: high, level: levelFor(high),
-      trophyLeague: leagueBand(high), legendBadgeUnlocked: legendBadge(high),
-      leaderboardGroup: leaderboardGroup(start), createdAt: new Date(), updatedAt: new Date(), __v: 0,
-    });
-    const mk = (cat, delta, bal, reason, dt) => ({
-      _id: new ObjectId(), email, studentId: sid, category: cat, sessionLabel: '',
-      deltaMode: 'absolute', deltaValue: delta, appliedDelta: delta, balanceAfter: bal,
-      reason, dateTime: dt, createdAt: new Date(), updatedAt: new Date(), __v: 0,
-    });
-    await tx.insertMany([
-      mk('initial', 100, 100, 'Initial Spurti Points credited by system on onboarding.', start),
-      mk('manual', 1520, 1620, 'Demo award to showcase Legend tier rendering.', new Date('2026-06-20T09:00:00.000Z')),
-    ]);
+    await c.query('DELETE FROM sp_transactions WHERE email = $1', [email]);
+    await c.query('DELETE FROM students WHERE email = $1', [email]);
+    const ins = await c.query(
+      `INSERT INTO students (name, email, alternate_email, internship_start_date, status, total_sp, highest_sp_ever, level, trophy_league, legend_badge_unlocked, leaderboard_group)
+       VALUES ($1, $2, '', $3, 'active', $4, $5, $6, $7, $8, $9) RETURNING _id`,
+      ['Demo Legend (test)', email, start, high, high, levelFor(high), leagueBand(high), legendBadge(high), leaderboardGroup(start)]
+    );
+    const sid = ins.rows[0]._id;
+    await c.query(
+      `INSERT INTO sp_transactions (email, student_id, category, session_label, delta_mode, delta_value, applied_delta, balance_after, reason, date_time)
+       VALUES ($1, $2, 'initial', '', 'absolute', 100, 100, 100, 'Initial Spurti Points credited by system on onboarding.', $3),
+              ($1, $2, 'manual', '', 'absolute', 1520, 1520, 1620, 'Demo award to showcase Legend tier rendering.', $4)`,
+      [email, sid, start, new Date('2026-06-20T09:00:00.000Z')]
+    );
     console.log(`DEMO student upserted: ${email} (SP ${high}, Level ${levelFor(high)}, Legend)`);
   }
 
-  await c.close();
-})().catch(e => { console.error('FAILED:', e); process.exit(1); });
+  await c.end();
+})().catch((e) => { console.error('FAILED:', e); process.exit(1); });

@@ -1,16 +1,20 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
+import { query } from '../db.js';
 
-// One row per student per announcement, written when they press "Got it".
-// This is the read-tracking the team looks at: acks ÷ active students.
-// An explicit button beats a passive "seen" stamp here — it distinguishes
-// "the dashboard rendered it" from "the student says they read it".
-const announcementAckSchema = new mongoose.Schema({
-  announcementId: { type: mongoose.Schema.Types.ObjectId, ref: 'Announcement', required: true },
-  email: { type: String, required: true },
-  ackedAt: { type: Date, default: Date.now }
+const AnnouncementAck = createPgModel({
+  table: 'announcement_acks',
+  timestamps: false,
+  conflictTargets: [['announcementId', 'email']],
+  fields: {
+    announcementId: { col: 'announcement_id', type: 'text', required: true },
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    ackedAt: { col: 'acked_at', type: 'date', default: () => new Date() }
+  }
 });
 
-announcementAckSchema.index({ announcementId: 1, email: 1 }, { unique: true });
-announcementAckSchema.index({ email: 1 });
+AnnouncementAck.readCounts = async function readCounts() {
+  const res = await query('SELECT announcement_id AS "_id", COUNT(*)::int AS reads FROM announcement_acks GROUP BY announcement_id');
+  return res.rows;
+};
 
-export default mongoose.model('AnnouncementAck', announcementAckSchema);
+export default AnnouncementAck;

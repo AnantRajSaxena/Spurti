@@ -1,13 +1,15 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
 
-// READ-ONLY for the app. Written once by pipeline/standup-waiver-build.cjs when
-// stand-ups closed (28 Nov 2026): students below 3,600 minutes whose remaining
-// stand-up minutes were waived. Minutes stay real; the goal counts as done.
-const standupWaiverSchema = new mongoose.Schema({
-  email: { type: String, lowercase: true, trim: true, index: true },
-  minutesAtWaiver: Number,
-  waivedFrom: Date,
-  reason: String
-}, { strict: false, autoIndex: false });
+const StandupWaiver = createPgModel({
+  table: 'standup_waivers',
+  timestamps: false,
+  conflictTargets: [['email']],
+  fields: {
+    email: { col: 'email', type: 'text', lowercase: true, trim: true },
+    minutesAtWaiver: { col: 'minutes_at_waiver', type: 'number', default: 0 },
+    waivedFrom: { col: 'waived_from', type: 'date', default: null },
+    reason: { col: 'reason', type: 'text', default: '' }
+  }
+});
 
-export default mongoose.model('StandupWaiver', standupWaiverSchema, 'standup_waivers');
+export default StandupWaiver;

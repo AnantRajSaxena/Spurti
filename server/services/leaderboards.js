@@ -129,16 +129,13 @@ export { weekStartIST, weekKey, weekLabel, CATS };
 
 // Sum appliedDelta per (student, category) over a match window.
 export async function sumByStudentCat(match) {
-  const rows = await SPTransaction.aggregate([
-    { $match: match },
-    { $group: { _id: { sid: '$studentId', cat: '$category' }, sp: { $sum: '$appliedDelta' } } }
-  ]);
+  const rows = await SPTransaction.sumByStudentCatSql(match);
   const m = new Map(); // sid -> { total, cat:{} }
   for (const r of rows) {
-    const sid = r._id.sid ? String(r._id.sid) : null;
+    const sid = r.sid ? String(r.sid) : null;
     if (!sid) continue;
     let o = m.get(sid); if (!o) { o = { total: 0, cat: {} }; m.set(sid, o); }
-    o.cat[r._id.cat] = (o.cat[r._id.cat] || 0) + r.sp;
+    o.cat[r.cat] = (o.cat[r.cat] || 0) + r.sp;
     o.total += r.sp;
   }
   return m;

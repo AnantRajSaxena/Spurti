@@ -1,15 +1,15 @@
 // Recompute the cohort + onboarding-group average SP trajectories and store the
-// 'latest' TrajectorySnapshot. Run periodically (wire into the analytics cron in prod).
+// 'latest' trajectory snapshot.
 //   node server/scripts/buildTrajectories.js
-import mongoose from 'mongoose';
-import { MONGO_URI } from '../config.js';
+import 'dotenv/config';
+import { connectDb, closeDb } from '../db.js';
 import { computeAndStoreTrajectories } from '../services/trajectory.js';
 
 async function main() {
-  await mongoose.connect(MONGO_URI);
+  await connectDb();
   const r = await computeAndStoreTrajectories();
   console.log('trajectory snapshot rebuilt:', r);
-  await mongoose.disconnect();
+  await closeDb();
 }
 
 main().catch(e => { console.error(e); process.exit(1); });

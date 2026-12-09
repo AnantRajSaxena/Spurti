@@ -1,16 +1,25 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
+import { query } from '../db.js';
 
-const attendanceRecordSchema = new mongoose.Schema({
-  email: { type: String, required: true, lowercase: true, trim: true, index: true },
-  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', index: true },
-  sessionLabel: { type: String, required: true, index: true },
-  attendedMinutes: { type: Number, default: 0 },
-  totalSessionMinutes: { type: Number, required: true },
-  attendancePercentage: { type: Number, default: 0 },
-  qualified: { type: Boolean, default: false },
-  transactionId: { type: mongoose.Schema.Types.ObjectId, ref: 'SPTransaction' }
-}, { timestamps: true });
+const AttendanceRecord = createPgModel({
+  table: 'attendance_records',
+  timestamps: true,
+  conflictTargets: [['email', 'sessionLabel']],
+  fields: {
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    studentId: { col: 'student_id', type: 'text', default: null },
+    sessionLabel: { col: 'session_label', type: 'text', required: true },
+    attendedMinutes: { col: 'attended_minutes', type: 'number', default: 0 },
+    totalSessionMinutes: { col: 'total_session_minutes', type: 'number', required: true },
+    attendancePercentage: { col: 'attendance_percentage', type: 'number', default: 0 },
+    qualified: { col: 'qualified', type: 'bool', default: false },
+    transactionId: { col: 'transaction_id', type: 'text', default: null }
+  }
+});
 
-attendanceRecordSchema.index({ email: 1, sessionLabel: 1 }, { unique: true });
+AttendanceRecord.totalMinutesFor = async function totalMinutesFor(email) {
+  const res = await query('SELECT COALESCE(SUM(attended_minutes), 0) AS m FROM attendance_records WHERE email = $1', [String(email || '').trim().toLowerCase()]);
+  return Number(res.rows[0]?.m) || 0;
+};
 
-export default mongoose.model('AttendanceRecord', attendanceRecordSchema);
+export default AttendanceRecord;

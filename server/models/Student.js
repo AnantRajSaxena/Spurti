@@ -1,47 +1,35 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
 
-const studentSchema = new mongoose.Schema({
-  name: { type: String, required: true, trim: true, index: true },
-  email: { type: String, required: true, lowercase: true, trim: true, unique: true, index: true },
-  alternateEmail: { type: String, lowercase: true, trim: true, default: '', index: true },
-  internshipStartDate: { type: Date, required: true, index: true },
-  internshipEndDate: { type: Date, default: null },
-  status: { type: String, enum: ['active', 'excused'], default: 'active', index: true },
-  excusedAt: { type: Date, default: null },
-  excusedReason: { type: String, default: '' },
-  totalSp: { type: Number, default: 100, index: true },
-  // Spurti Levels & Trophy Leagues — derived views over SP (see services/levels.js).
-  highestSpEver: { type: Number, default: 100, index: true },
-  level: { type: Number, default: 1 },
-  trophyLeague: { type: String, default: 'Bronze II' },
-  legendBadgeUnlocked: { type: Boolean, default: false },
-  leaderboardGroup: { type: String, default: '', index: true },
-  // Survey triangulation (perception follow-up). Set when the student submits
-  // the dashboard pop-up Google Form — via the Apps Script webhook or the
-  // "I've submitted" button. Drives whether the survey modal still shows.
-  surveyCompleted: { type: Boolean, default: false, index: true },
-  surveyCompletedAt: { type: Date, default: null },
-  // Second perception pop-up ("poll2") — same mechanism as surveyCompleted, but an
-  // independent flag so it never disturbs the first survey's completion state.
-  poll2Completed: { type: Boolean, default: false, index: true },
-  poll2CompletedAt: { type: Date, default: null },
-  // Third pop-up ("poll3") — dashboard usability survey. Same mechanism, own flag.
-  poll3Completed: { type: Boolean, default: false, index: true },
-  poll3CompletedAt: { type: Date, default: null },
-  // The last time the student actually OPENED the Achievements tab. Anything
-  // earned after this is still new to them, which is what the tab badge counts.
-  // Null means never opened, so everything they hold is unseen.
-  achievementsSeenAt: { type: Date, default: null },
-  // E2 goal-card experiment (pre-reg 2026-09-07). Assigned once, server-side, by
-  // pipeline/assign-arms-e2.mjs at launch; '' = not in the experiment.
-  // A = control (no card) · B = card · C = card + one-time +10 SP on setting.
-  // Which research-consent text the student last answered ('' = never). The choice itself
-  // lives in ResearchConsent so it is not visible wherever student records are shown.
-  consentVersion: { type: String, default: '' },
-  consentDecidedAt: { type: Date, default: null },
-  e2Arm: { type: String, enum: ['', 'A', 'B', 'C'], default: '', index: true }
-}, { timestamps: true });
+const Student = createPgModel({
+  table: 'students',
+  timestamps: true,
+  conflictTargets: [['email']],
+  fields: {
+    name: { col: 'name', type: 'text', required: true, trim: true },
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    alternateEmail: { col: 'alternate_email', type: 'text', lowercase: true, trim: true, default: '' },
+    internshipStartDate: { col: 'internship_start_date', type: 'date', required: true },
+    internshipEndDate: { col: 'internship_end_date', type: 'date', default: null },
+    status: { col: 'status', type: 'text', default: 'active' },
+    excusedAt: { col: 'excused_at', type: 'date', default: null },
+    excusedReason: { col: 'excused_reason', type: 'text', default: '' },
+    totalSp: { col: 'total_sp', type: 'number', default: 100 },
+    highestSpEver: { col: 'highest_sp_ever', type: 'number', default: 100 },
+    level: { col: 'level', type: 'int', default: 1 },
+    trophyLeague: { col: 'trophy_league', type: 'text', default: 'Bronze II' },
+    legendBadgeUnlocked: { col: 'legend_badge_unlocked', type: 'bool', default: false },
+    leaderboardGroup: { col: 'leaderboard_group', type: 'text', default: '' },
+    surveyCompleted: { col: 'survey_completed', type: 'bool', default: false },
+    surveyCompletedAt: { col: 'survey_completed_at', type: 'date', default: null },
+    poll2Completed: { col: 'poll2_completed', type: 'bool', default: false },
+    poll2CompletedAt: { col: 'poll2_completed_at', type: 'date', default: null },
+    poll3Completed: { col: 'poll3_completed', type: 'bool', default: false },
+    poll3CompletedAt: { col: 'poll3_completed_at', type: 'date', default: null },
+    achievementsSeenAt: { col: 'achievements_seen_at', type: 'date', default: null },
+    consentVersion: { col: 'consent_version', type: 'text', default: '' },
+    consentDecidedAt: { col: 'consent_decided_at', type: 'date', default: null },
+    e2Arm: { col: 'e2_arm', type: 'text', default: '' }
+  }
+});
 
-studentSchema.index({ name: 'text', email: 'text', alternateEmail: 'text' });
-
-export default mongoose.model('Student', studentSchema);
+export default Student;

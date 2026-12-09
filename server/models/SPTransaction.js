@@ -1,24 +1,41 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
+import { query } from '../db.js';
 
-const spTransactionSchema = new mongoose.Schema({
-  email: { type: String, required: true, lowercase: true, trim: true, index: true },
-  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', index: true },
-  category: {
-    type: String,
-    required: true,
-    enum: ['initial', 'attendance', 'poll', 'manual', 'peer_faq', 'spa', 'query'],
-    index: true
-  },
-  sessionLabel: { type: String, default: '', index: true },
-  deltaMode: { type: String, enum: ['absolute', 'percentage'], default: 'absolute' },
-  deltaValue: { type: Number, required: true },
-  appliedDelta: { type: Number, required: true },
-  balanceAfter: { type: Number, required: true },
-  reason: { type: String, required: true },
-  dateTime: { type: Date, required: true, index: true }
-}, { timestamps: true });
+const SPTransaction = createPgModel({
+  table: 'sp_transactions',
+  timestamps: true,
+  fields: {
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    studentId: { col: 'student_id', type: 'text', default: null },
+    category: { col: 'category', type: 'text', required: true },
+    sessionLabel: { col: 'session_label', type: 'text', default: '' },
+    deltaMode: { col: 'delta_mode', type: 'text', default: 'absolute' },
+    deltaValue: { col: 'delta_value', type: 'number', required: true },
+    appliedDelta: { col: 'applied_delta', type: 'number', required: true },
+    balanceAfter: { col: 'balance_after', type: 'number', required: true },
+    reason: { col: 'reason', type: 'text', required: true },
+    dateTime: { col: 'date_time', type: 'date', required: true }
+  }
+});
 
-spTransactionSchema.index({ email: 1, dateTime: 1, createdAt: 1 });
-spTransactionSchema.index({ sessionLabel: 1, category: 1 });
+SPTransaction.sumByStudentCatSql = async function sumByStudentCatSql(match = {}) {
+  const where = ['student_id IS NOT NULL'];
+  const params = [];
+  if (match.dateTime?.$gte) {
+    params.push(new Date(match.dateTime.$gte));
+    where.push(`date_time >= $${params.length}`);
+  }
+  if (match.dateTime?.$lt) {
+    params.push(new Date(match.dateTime.$lt));
+    where.push(`date_time < $${params.length}`);
+  }
+  if (match.category) {
+    params.push(String(match.category));
+    where.push(`category = $${params.length}`);
+  }
+  const sql = `SELECT student_id AS sid, category AS cat, SUM(applied_delta) AS sp FROM sp_transactions WHERE ${where.join(' AND ')} GROUP BY student_id, category`;
+  const res = await query(sql, params);
+  return res.rows.map((r) => ({ sid: r.sid, cat: r.cat, sp: Number(r.sp) || 0 }));
+};
 
-export default mongoose.model('SPTransaction', spTransactionSchema);
+export default SPTransaction;

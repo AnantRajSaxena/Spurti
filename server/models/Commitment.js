@@ -1,41 +1,31 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
 
-// A commitment (formerly VibeBet) — a stake-a-goal pledge in ANY internship phase.
-// One shared collection; `type` selects the phase and which fields apply. One active
-// commitment per (email, type). Two economic modes:
-//   - debited (ViBe): the stake is debited at placement, returned ×multiplier on a HIT.
-//   - keep   (Standup): the stake is NOT debited; a HIT pays a +stake×mult bonus on top
-//     of the attendance points earned that week, a MISS charges −0.5×stake×mult.
-const commitmentSchema = new mongoose.Schema({
-  email: { type: String, lowercase: true, trim: true, required: true, index: true },
-  type: { type: String, enum: ['vibe', 'standup'], required: true, index: true },
+const Commitment = createPgModel({
+  table: 'commitments',
+  timestamps: true,
+  fields: {
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    type: { col: 'type', type: 'text', required: true },
+    stake: { col: 'stake', type: 'number', required: true },
+    multiplier: { col: 'multiplier', type: 'number', required: true },
+    potentialWin: { col: 'potential_win', type: 'number', required: true },
+    potentialLoss: { col: 'potential_loss', type: 'number', required: true },
+    reserved: { col: 'reserved', type: 'number', default: 0 },
+    debited: { col: 'debited', type: 'bool', default: false },
+    deadline: { col: 'deadline', type: 'date', required: true },
+    status: { col: 'status', type: 'text', default: 'active' },
+    resultDelta: { col: 'result_delta', type: 'number', default: 0 },
+    settledAt: { col: 'settled_at', type: 'date', default: null },
+    label: { col: 'label', type: 'text', default: '' },
+    course: { col: 'course', type: 'text', default: '' },
+    goalPct: { col: 'goal_pct', type: 'number', default: 0 },
+    baselinePct: { col: 'baseline_pct', type: 'number', default: 0 },
+    tier: { col: 'tier', type: 'text', default: '' },
+    tierFloor: { col: 'tier_floor', type: 'number', default: 0 },
+    sessionsTarget: { col: 'sessions_target', type: 'int', default: 0 },
+    weekStart: { col: 'week_start', type: 'date', default: null },
+    weekEnd: { col: 'week_end', type: 'date', default: null }
+  }
+});
 
-  // shared economics
-  stake: { type: Number, required: true },            // 20 / 50 (standup tiers) or 50–200 (vibe)
-  multiplier: { type: Number, required: true },       // 2 | 3 | 4
-  potentialWin: { type: Number, required: true },     // stake * multiplier
-  potentialLoss: { type: Number, required: true },    // 0.5 * stake * multiplier
-  reserved: { type: Number, default: 0 },             // SP reserved while active (vibe = loss; standup = 0)
-  debited: { type: Boolean, default: false },         // was the stake debited at placement (vibe true)
-  deadline: { type: Date, required: true },
-  status: { type: String, enum: ['active', 'won', 'lost'], default: 'active', index: true },
-  resultDelta: { type: Number, default: 0 },
-  settledAt: { type: Date, default: null },
-  label: { type: String, default: '' },               // human summary (for history)
-
-  // ViBe-specific
-  course: { type: String, default: '' },              // course key
-  goalPct: { type: Number, default: 0 },              // raise completion by this many %
-  baselinePct: { type: Number, default: 0 },          // completion % at commit time
-
-  // Standup-specific
-  tier: { type: String, default: '' },                // '81-90' | '91-100'
-  tierFloor: { type: Number, default: 0 },            // min average attendance % to hit (81 | 91)
-  sessionsTarget: { type: Number, default: 0 },       // sessions to attend this week (full week Y)
-  weekStart: { type: Date, default: null },
-  weekEnd: { type: Date, default: null }
-}, { timestamps: true });
-
-commitmentSchema.index({ email: 1, type: 1, status: 1 });
-
-export default mongoose.model('Commitment', commitmentSchema);
+export default Commitment;

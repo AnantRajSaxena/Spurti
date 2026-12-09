@@ -1,0 +1,25 @@
+services:
+  - type: web
+    name: spurti
+    runtime: node
+    plan: free
+    buildCommand: npm run setup
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20
+      - key: DATABASE_URL
+        sync: false
+      - key: ALLOW_STUDENT_SEARCH
+        value: "true"
+      - key: ADMIN_EMAIL
+        value: admin@spurti.local
+      - key: ADMIN_TOKEN
+        sync: false
+      - key: ACHIEVEMENTS_ENABLED
+        value: "1"
+      - key: ACHIEVEMENTS_SHARING
+        value: "1"
+      - key: VERIFY_VIEW_LOG
+        value: "1"

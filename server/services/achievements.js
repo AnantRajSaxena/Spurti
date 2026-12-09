@@ -21,11 +21,7 @@ export const BOARD_META = {
 };
 
 async function attendedMinutes(email) {
-  const rows = await AttendanceRecord.aggregate([
-    { $match: { email } },
-    { $group: { _id: null, m: { $sum: '$attendedMinutes' } } }
-  ]);
-  return rows[0]?.m || 0;
+  return AttendanceRecord.totalMinutesFor(email);
 }
 
 // The milestones a student has reached, plus the nearest one they haven't —

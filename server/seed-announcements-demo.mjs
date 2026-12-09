@@ -1,17 +1,20 @@
-// Seeds the throwaway local demo DB so the Announcements card can be looked at.
-// Run the achievements seed first (it creates the demo student), then this one.
-// Never point this at the real database.
-import mongoose from 'mongoose';
+// Seeds demo announcements into the configured database (Supabase Postgres).
+// Run `npm run seed` first, then this script.
+import 'dotenv/config';
+import { connectDb, closeDb } from './db.js';
 import Announcement from './models/Announcement.js';
 import AnnouncementAck from './models/AnnouncementAck.js';
 
-const URI = process.env.MONGO_URI;
-if (!/demo/.test(URI || '')) { console.error('refusing: MONGO_URI must be a *demo* db'); process.exit(1); }
-await mongoose.connect(URI);
+if (process.env.DEMO !== '1' && !process.argv.includes('--force')) {
+  console.error('refusing: set DEMO=1 in .env (or pass --force) to seed demo announcements');
+  process.exit(1);
+}
 
-await Promise.all([Announcement.deleteMany({}), AnnouncementAck.deleteMany({})]);
+await connectDb();
 
-// The real first announcement — the query-review penalty rule (live 21 Aug).
+await AnnouncementAck.deleteMany({});
+await Announcement.deleteMany({});
+
 const penalty = await Announcement.create({
   title: 'Query answering: new review rule from 21 Aug',
   body: [
@@ -25,7 +28,6 @@ const penalty = await Announcement.create({
   postedAt: new Date('2026-08-21T06:30:00Z')
 });
 
-// An older notice, already acknowledged — shows the read/collapsed state.
 const older = await Announcement.create({
   title: 'Achievement cards are live — share yours',
   body: 'The Achievements tab now generates shareable cards for your levels, ranks and the 3,600-Minute Club. Open the tab, pick an achievement, and post it to LinkedIn with one click. Every card carries a QR verification link.',
@@ -35,4 +37,4 @@ const older = await Announcement.create({
 await AnnouncementAck.create({ announcementId: older._id, email: 'priya.demo@example.com', ackedAt: new Date('2026-08-14T09:00:00Z') });
 
 console.log('seeded announcements:', penalty.title, '| (acked)', older.title);
-await mongoose.disconnect();
+await closeDb();

@@ -1,23 +1,19 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
 
-const pollResponseSchema = new mongoose.Schema({
-  pollName: { type: String, default: '' },
-  question: { type: String, default: '' },
-  response: { type: String, default: '' },
-  attempted: { type: Boolean, default: false }
-}, { _id: false });
+const PollRecord = createPgModel({
+  table: 'poll_records',
+  timestamps: true,
+  conflictTargets: [['email', 'sessionLabel']],
+  fields: {
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    studentId: { col: 'student_id', type: 'text', default: null },
+    sessionLabel: { col: 'session_label', type: 'text', required: true },
+    totalQuestions: { col: 'total_questions', type: 'int', default: 0 },
+    attemptedQuestions: { col: 'attempted_questions', type: 'int', default: 0 },
+    missedQuestions: { col: 'missed_questions', type: 'int', default: 0 },
+    responses: { col: 'responses', type: 'jsonb', default: [] },
+    transactionId: { col: 'transaction_id', type: 'text', default: null }
+  }
+});
 
-const pollRecordSchema = new mongoose.Schema({
-  email: { type: String, required: true, lowercase: true, trim: true, index: true },
-  studentId: { type: mongoose.Schema.Types.ObjectId, ref: 'Student', index: true },
-  sessionLabel: { type: String, required: true, index: true },
-  totalQuestions: { type: Number, default: 0 },
-  attemptedQuestions: { type: Number, default: 0 },
-  missedQuestions: { type: Number, default: 0 },
-  responses: { type: [pollResponseSchema], default: [] },
-  transactionId: { type: mongoose.Schema.Types.ObjectId, ref: 'SPTransaction' }
-}, { timestamps: true });
-
-pollRecordSchema.index({ email: 1, sessionLabel: 1 }, { unique: true });
-
-export default mongoose.model('PollRecord', pollRecordSchema);
+export default PollRecord;

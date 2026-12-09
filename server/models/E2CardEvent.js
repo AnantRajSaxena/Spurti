@@ -1,16 +1,15 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
 
-// E2 goal-card experiment telemetry (pre-reg 2026-09-07): one row per card
-// impression, skip, or set. Append-only; read by the experiment readout scripts,
-// never by the app itself.
-const e2CardEventSchema = new mongoose.Schema({
-  email: { type: String, required: true, lowercase: true, trim: true, index: true },
-  arm: { type: String, enum: ['B', 'C'], required: true },
-  event: { type: String, enum: ['impression', 'skip', 'set'], required: true },
-  phase: { type: String, default: '' },  // standup | vibe | spa | project — what the card asked
-  value: { type: String, default: '' }   // the chosen date, on 'set'
-}, { timestamps: true });
+const E2CardEvent = createPgModel({
+  table: 'e2_card_events',
+  timestamps: true,
+  fields: {
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    arm: { col: 'arm', type: 'text', required: true },
+    event: { col: 'event', type: 'text', required: true },
+    phase: { col: 'phase', type: 'text', default: '' },
+    value: { col: 'value', type: 'text', default: '' }
+  }
+});
 
-e2CardEventSchema.index({ email: 1, event: 1, createdAt: 1 });
-
-export default mongoose.model('E2CardEvent', e2CardEventSchema);
+export default E2CardEvent;

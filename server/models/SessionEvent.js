@@ -1,16 +1,16 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
 
-const sessionEventSchema = new mongoose.Schema({
-  email: { type: String, required: true, lowercase: true, trim: true },
-  name: { type: String, required: true, trim: true },
-  event: { type: String, enum: ['page_view', 'page_stay', 'page_close'], required: true },
-  page: { type: String, enum: ['intro', 'search', 'record', 'admin', 'admin-live'], required: true },
-  recordViewed: { type: String, default: '' },
-  timestamp: { type: Date, default: Date.now }
-}, { timestamps: true });
+const SessionEvent = createPgModel({
+  table: 'session_events',
+  timestamps: true,
+  fields: {
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    name: { col: 'name', type: 'text', required: true, trim: true },
+    event: { col: 'event', type: 'text', required: true },
+    page: { col: 'page', type: 'text', required: true },
+    recordViewed: { col: 'record_viewed', type: 'text', default: '' },
+    timestamp: { col: 'timestamp', type: 'date', default: () => new Date() }
+  }
+});
 
-sessionEventSchema.index({ email: 1, timestamp: -1 });
-sessionEventSchema.index({ timestamp: -1 });
-sessionEventSchema.index({ page: 1, timestamp: -1 });
-
-export default mongoose.model('SessionEvent', sessionEventSchema);
+export default SessionEvent;

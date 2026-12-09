@@ -1,16 +1,16 @@
-import mongoose from 'mongoose';
+import { createPgModel } from '../lib/pgModel.js';
 
-// Per-student ViBe course progress. In production this is refreshed from the ViBe
-// leaderboard API (completionPercentage). Here it is seeded with DUMMY values so
-// the module can run locally without the live snapshot cron.
-const vibeProgressSchema = new mongoose.Schema({
-  email: { type: String, lowercase: true, trim: true, required: true, index: true },
-  course: { type: String, required: true },          // 'onboarding' | 'ai' | 'mern'
-  pct: { type: Number, default: 0 },                 // completionPercentage 0–100 (from ViBe)
-  weekHours: { type: Number, default: 0 },           // content-hours done this week (for the floor)
-  priorCompleted: { type: Boolean, default: false }  // credited from a prior program (sheet crosswalk)
-}, { timestamps: true });
+const VibeProgress = createPgModel({
+  table: 'vibe_progresses',
+  timestamps: true,
+  conflictTargets: [['email', 'course']],
+  fields: {
+    email: { col: 'email', type: 'text', required: true, lowercase: true, trim: true },
+    course: { col: 'course', type: 'text', required: true },
+    pct: { col: 'pct', type: 'number', default: 0 },
+    weekHours: { col: 'week_hours', type: 'number', default: 0 },
+    priorCompleted: { col: 'prior_completed', type: 'bool', default: false }
+  }
+});
 
-vibeProgressSchema.index({ email: 1, course: 1 }, { unique: true });
-
-export default mongoose.model('VibeProgress', vibeProgressSchema);
+export default VibeProgress;
