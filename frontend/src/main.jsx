@@ -52,17 +52,18 @@ function AppShell() {
   const [admin, setAdmin] = useState(null);
   const [adminAuth, setAdminAuth] = useState(null);
   const [config, setConfig] = useState({ allowStudentSearch: true });
+  const [hasSession, setHasSession] = useState(false);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!profile?.student) return;
+    if (!profile?.student || !hasSession) return;
     const send = () => fetch(`${API}/ping`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: profile.student.name, page: 'record' })
     }).catch(() => {});
     return startPresencePing(send);
-  }, [profile]);
+  }, [profile, hasSession]);
 
   useEffect(() => {
     let active = true;
@@ -78,10 +79,12 @@ function AppShell() {
           if (meRes.ok) {
             const data = await meRes.json();
             if (data.authenticated && data.profile && active) {
+              setHasSession(true);
               setProfile(data.profile);
               setExcused(null);
               setView('student');
             } else if (data.authenticated && data.excused && active) {
+              setHasSession(true);
               setExcused(data);
               setProfile(null);
               setView('excused');

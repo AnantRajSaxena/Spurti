@@ -457,7 +457,7 @@ api.post('/consent', async (req, res) => {
 
 api.get('/me', async (req, res) => {
   const email = await studentEmailFromRequest(req);
-  if (!email) return res.status(401).json({ authenticated: false });
+  if (!email) return res.status(ALLOW_STUDENT_SEARCH ? 200 : 401).json({ authenticated: false });
   const student = await Student.findOne({ $or: [{ email }, { alternateEmail: email }] }).lean();
   if (!student) return res.status(404).json({ authenticated: false, error: 'Student not found' });
   if (student.status === 'excused') return res.json({ authenticated: true, ...excusedPayload(student) });
@@ -1426,7 +1426,7 @@ async function verifyPageHtml(req, code) {
   return { found: !!result, html: html.replace(/<title>.*?<\/title>/i, '').replace('</head>', `  ${tags}\n</head>`) };
 }
 
-if (fs.existsSync(clientDist)) {
+if (process.env.SERVE_FRONTEND !== 'false' && fs.existsSync(clientDist)) {
   app.use('/spurti', express.static(clientDist, { index: false }));
   app.use(express.static(clientDist, { index: false }));
   app.get(['/spurti/verify/:code', '/verify/:code'], async (req, res) => {
@@ -1444,7 +1444,8 @@ if (fs.existsSync(clientDist)) {
   app.get(['/spurti', '/spurti/*'], (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
   app.get('*', (_req, res) => res.sendFile(path.join(clientDist, 'index.html')));
 } else {
-  app.get('*', (_req, res) => res.status(404).send('Build the client first with npm run build.'));
+  app.get('/', (_req, res) => res.json({ service: 'spurti-api', status: 'ok' }));
+  app.get('*', (_req, res) => res.status(404).json({ error: 'Not found' }));
 }
 
 app.use(errorHandler);

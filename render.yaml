@@ -3,7 +3,7 @@ services:
     name: spurti
     runtime: node
     plan: free
-    buildCommand: npm run setup
+    buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
@@ -23,3 +23,5 @@ services:
         value: "1"
       - key: VERIFY_VIEW_LOG
         value: "1"
+      - key: SERVE_FRONTEND
+        value: "false"
